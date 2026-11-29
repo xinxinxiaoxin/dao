@@ -1,168 +1,393 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>dao</title>
-<style>
-:root{color-scheme:light dark;font-family:system-ui,"Microsoft YaHei",sans-serif;background:light-dark(#f5f6fa,#191a20);color:light-dark(#202333,#ececf3)}*{box-sizing:border-box}body{margin:0;padding:32px 22px}main{max-width:840px;margin:auto}header{display:flex;justify-content:space-between;align-items:center;margin-bottom:26px}h1{font-size:27px;letter-spacing:-.5px;margin:0 0 7px}p{margin:6px 0;color:light-dark(#62687b,#a8acbf);line-height:1.6}section{background:light-dark(white,#24252e);border:1px solid light-dark(#e3e5ee,#353745);border-radius:16px;padding:24px;margin:18px 0}h2{font-size:17px;margin:0 0 20px}.badge{font-size:12px;padding:7px 12px;border-radius:30px;background:#7266e52a;color:light-dark(#5849b5,#c3baff)}label{display:block;font-size:14px;margin:18px 0 8px;font-weight:600}input,textarea{width:100%;font:inherit;padding:11px 12px;border:1px solid light-dark(#ccd0df,#484b5e);border-radius:8px;background:light-dark(#fafbff,#1b1d25);color:inherit}textarea{resize:vertical;min-height:90px;font-family:ui-monospace,monospace}input:focus,textarea:focus{outline:2px solid #8d83eb;outline-offset:1px}.hint{font-size:12px;margin-top:7px}.row{display:flex;gap:20px;align-items:end}.row>div{flex:1}.row .narrow{max-width:170px}button{background:#7968e6;color:white;font:inherit;border:0;border-radius:9px;padding:11px 21px;cursor:pointer;font-weight:600}button:disabled{opacity:.6}.actions{display:flex;align-items:center;gap:16px;margin-top:22px}#notice{font-size:13px;color:light-dark(#5849b5,#c3baff)}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.stat{padding:15px;border-radius:10px;background:light-dark(#f5f6fb,#1d1f28)}.stat span{display:block;font-size:12px;color:light-dark(#666d80,#a7aec1)}.stat strong{display:block;font-size:26px;margin-top:6px}table{width:100%;border-collapse:collapse;font-size:13px;margin-top:18px}td,th{text-align:left;padding:10px 5px;border-bottom:1px solid light-dark(#eceef4,#353745)}th{font-weight:500;color:light-dark(#777e91,#a7aec1)}#empty{font-size:13px;margin-top:20px}@media(max-width:520px){body{padding:22px 12px}section{padding:18px}.row{display:block}.row .narrow{max-width:none}.stats{gap:6px}.stat{padding:10px}header{align-items:start}}
-.tabs{display:flex;gap:20px;border-bottom:1px solid light-dark(#e3e5ee,#353745)}.tabs button,.log-controls button{background:transparent;color:inherit;font-size:13px}.tabs button{padding:9px 2px;border-radius:0;border-bottom:2px solid transparent}.tabs button[aria-selected=true]{border-bottom-color:light-dark(#5849b5,#a99dfb)}.tab-count{margin-left:4px;font-variant-numeric:tabular-nums}.log-heading,.log-controls{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}.log-heading h2{margin:0}.log-heading p{margin:0}.retry-policy{display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:8px 18px;margin:14px 0;font-size:13px}.retry-policy dt{color:light-dark(#62687b,#a8acbf)}.retry-policy dd{margin:4px 0 0;font-variant-numeric:tabular-nums}.filters,.pager{display:flex;align-items:center;flex-wrap:wrap;gap:6px}.log-controls button{padding:6px 8px;border:1px solid light-dark(#e3e5ee,#484b5e);border-radius:6px;white-space:nowrap}.log-controls button[aria-pressed=true]{background:light-dark(#eeebfb,#383450);border-color:light-dark(#d4cbf6,#67608f)}.pager{font-size:12px;font-variant-numeric:tabular-nums}.pager[hidden]{display:none}.error-log{overflow-x:auto;margin-top:12px}.error-log table{min-width:590px;margin-top:0}.error-log td{vertical-align:top}.error-log time,.error-log td:nth-child(2),.error-log td:last-child{font-variant-numeric:tabular-nums}.error-log td:nth-child(3){white-space:nowrap}.retry-plan{display:block;margin-top:3px;font-size:11px;color:light-dark(#62687b,#a8acbf)}#upstreamSummary{font-size:13px}#logEmpty{margin-top:14px;font-size:13px}@media(max-width:640px){.retry-policy{grid-template-columns:1fr 1fr}.retry-policy div:last-child{grid-column:1/-1}}
-.log-controls{position:sticky;top:0;z-index:1;padding:6px 0;background:light-dark(white,#24252e)}
-@media(max-width:680px){.error-log table,.error-log tbody{display:block;min-width:0}.error-log thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.error-log tbody tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.8fr) auto;gap:0 8px;padding:8px 0;border-top:1px solid light-dark(#eceef4,#353745)}.error-log td{border:0;padding:3px 0;overflow-wrap:anywhere}.error-log td:nth-last-child(-n+2){grid-column:1/-1}.error-log td:last-child{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 8px}.retry-plan{margin-top:0}}
-</style></head><body><main>
-<header><div><h1>dao</h1><p>连接千刀，让临时错误在当前请求里恢复。</p></div><span class="badge">Magpie 插件</span></header>
-<nav class="tabs" id="viewTabs" role="tablist" aria-label="dao 页面">
-<button id="connectionTab" type="button" role="tab" aria-selected="true" aria-controls="connectionPanel">连接与状态</button>
-<button id="errorsTab" type="button" role="tab" aria-selected="false" aria-controls="errorsPanel" tabindex="-1">报错记录 <span class="tab-count" id="tabErrorCount"></span></button>
-</nav>
-<p class="hint" id="connectionWarning" role="status" hidden></p>
-<div id="connectionPanel" role="tabpanel" aria-labelledby="connectionTab">
-<section><h2>连接与并发</h2><div id="settings">
-<label for="baseURL">千刀 Base URL</label><input id="baseURL" type="url" placeholder="https://api666.zzzcoding.org" required autocomplete="off"><p class="hint">填千刀的服务地址。只填域名时会使用 /v1；保存后用于新请求。</p>
-<div class="row"><div><label for="models">手填模型（可选）</label><textarea id="models" spellcheck="false" placeholder="每行一个模型名称，可留空"></textarea><p class="hint">在 dao 供应商里点“获取模型／预下载模型”，刷新千刀当前开放的列表后自行勾选。这里仅补充你要手填的模型；填入的名称会一直保留在候选列表。</p></div><div class="narrow"><label for="maxConcurrency">总并发上限</label><input id="maxConcurrency" type="number" min="1" step="1" required><p class="hint">全部对话和账号共用。调低后，已有请求继续，新请求等待。</p></div></div>
-<div class="actions"><button id="save" type="button">保存设置</button><span id="notice" role="status"></span></div></div></section>
-<section><h2>当前状态</h2><div class="stats"><div class="stat"><span>正在请求</span><strong id="active">0</strong></div><div class="stat"><span>正在排队</span><strong id="queued">0</strong></div><div class="stat"><span>共享冷却剩余</span><strong id="cooldown">0 秒</strong></div></div><table id="history" hidden><thead><tr><th>时间</th><th>结果</th><th>尝试</th><th>耗时</th></tr></thead><tbody></tbody></table><p id="empty">还没有完成的请求。</p></section>
-<p class="hint">API Key 在“dao”供应商里填写，余额显示在该账号的用量信息中。千刀暂时关闭时，模型列表会保留，余额旁会提示查询失败；之前的余额仅供参考。Fast 使用模型选择器右侧的闪电开关。回答完整生成后再交付，等待时不会逐字显示。</p>
-</div>
-<div id="errorsPanel" role="tabpanel" aria-labelledby="errorsTab" hidden>
-<section aria-labelledby="upstreamTitle">
-<div class="log-heading"><h2 id="upstreamTitle">上游报错记录</h2><p class="hint">共享冷却剩余 <strong id="logCooldown">0 秒</strong></p></div>
-<p id="upstreamSummary">正在读取记录……</p>
-<dl class="retry-policy"><div><dt>每次请求上限</dt><dd id="retryLimit">…</dd></div><div><dt>限流重试间隔</dt><dd id="rateDelays">…</dd></div><div><dt>其他临时错误重试间隔</dt><dd id="errorDelays">…</dd></div></dl>
-<div class="log-controls">
-<div class="filters" id="errorFilters" role="group" aria-label="报错类型">
-<button type="button" data-category="all" aria-pressed="true">全部 <span></span></button><button type="button" data-category="rate" aria-pressed="false">限流 <span></span></button><button type="button" data-category="service" aria-pressed="false">服务与连接 <span></span></button><button type="button" data-category="other" aria-pressed="false">其他 <span></span></button>
-</div>
-<div class="pager" id="errorPager" hidden><button id="prevErrors" type="button">上一页</button><span id="errorRange" aria-live="polite"></span><button id="nextErrors" type="button">下一页</button></div>
-</div>
-<p id="logEmpty" hidden></p>
-<div class="error-log" id="upstreamErrors" hidden><table><thead><tr><th scope="col">时间（本机）</th><th scope="col">状态码</th><th scope="col">尝试</th><th scope="col">报错原因</th><th scope="col">重试等待</th></tr></thead><tbody></tbody></table></div>
-</section>
-</div>
-</main><script>
-const token='__PAGE_TOKEN__';const $=id=>document.getElementById(id);let loaded=false;
-const timestamp=new Intl.DateTimeFormat('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
-const percent=new Intl.NumberFormat('zh-CN',{style:'percent',maximumFractionDigits:1});
-const seconds=new Intl.NumberFormat('zh-CN',{maximumFractionDigits:2,useGrouping:false});
-const formatSeconds=ms=>seconds.format(ms/1000);
-const pageSize=20;
-const filters=$('errorFilters').querySelectorAll('button');
-const tabs=Array.from($('viewTabs').querySelectorAll('button'));
-let lastUpstreamHistory,report,selectedCategory='all',errorPage=0,cooldownUntil=0,refreshing=false,connected=false;
-function selectTab(selected){
-  for(const tab of tabs){
-    const active=tab===selected;
-    tab.setAttribute('aria-selected',String(active));
-    tab.tabIndex=active?0:-1;
-    $(tab.getAttribute('aria-controls')).hidden=!active;
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>千刀网关 · dao</title>
+<script id="page-theme">
+function applyTheme(theme) {
+  if (typeof theme?.dark !== 'boolean') return;
+  const style = document.documentElement.style;
+  style.colorScheme = theme.dark ? 'dark' : 'light only';
+  for (const key of ['bg', 'card', 'fg', 'muted', 'line', 'accent', 'green', 'amber', 'red', 'font', 'code']) {
+    style.setProperty('--magpie-' + key, theme.tokens?.[key] || '');
   }
 }
-function renderCooldown(){
-  const text=connected?`${Math.max(0,Math.ceil((cooldownUntil-Date.now())/1000))} 秒`:'未知';
-  $('cooldown').textContent=text;$('logCooldown').textContent=text;
+try { applyTheme(JSON.parse(new URLSearchParams(location.hash.slice(1)).get('theme'))); } catch {}
+window.addEventListener('message', event => {
+  if (event.source === window.parent && event.data?.magpie === 1 && event.data.event === 'theme') applyTheme(event.data.data);
+});
+</script>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: var(--magpie-bg, light-dark(#f8f8fa, #1c1c20));
+  --surface: var(--magpie-card, light-dark(#fff, #242428));
+  --fg: var(--magpie-fg, light-dark(#242429, #ededf0));
+  --muted: var(--magpie-muted, light-dark(#62636c, #a8a8b1));
+  --line: var(--magpie-line, light-dark(#dedee4, #36363c));
+  --accent: var(--magpie-accent, light-dark(#565bb0, #acb2ff));
+  --good: var(--magpie-green, light-dark(#22734f, #91d5af));
+  --warn: var(--magpie-amber, light-dark(#855817, #e9bc7d));
+  --bad: var(--magpie-red, light-dark(#ad4141, #f09c9c));
+  --accent-soft: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  --number: var(--magpie-code, ui-monospace, Consolas, monospace);
+  font: 14px/1.5 var(--magpie-font, "Segoe UI", "Microsoft YaHei", system-ui, sans-serif);
+  color: var(--fg); background: var(--bg); font-variant-numeric: tabular-nums;
 }
-function renderRetryPolicy(policy){
-  const intervals=delays=>delays.length?`${delays.map(formatSeconds).join(' / ')} 秒`:'不重试';
-  $('retryLimit').textContent=`最多 ${policy.maxAttempts} 次（含首次）`;
-  $('rateDelays').textContent=intervals(policy.rateDelays.slice(0,policy.maxAttempts-1));
-  $('errorDelays').textContent=intervals(policy.errorDelays.slice(0,policy.maxAttempts-1));
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body, h1, h2, p, dl, dd, fieldset { margin: 0 }
+main { max-width: 920px; margin: auto; padding: clamp(16px, 4vw, 36px) }
+h1 { margin-top: 5px; font-size: 26px; line-height: 1.25; font-weight: 650 }
+h2 { font-size: 16px; font-weight: 650 }
+.hint, small { color: var(--muted); font-size: 12px }
+.symbols { position: absolute; width: 0; height: 0; overflow: hidden }
+.icon { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+header, .eyebrow, .section-heading, .status, .tabs, .actions, .log-controls, .filters, .pager, button { display: flex; align-items: center }
+header, .log-controls { justify-content: space-between; gap: 12px }
+.eyebrow { gap: 8px; color: var(--muted); font-size: 12px }
+.eyebrow .icon { color: var(--accent) }
+.status { gap: 6px; color: var(--muted); font-size: 12px }
+.status::before { content: ''; width: 6px; height: 6px; flex: none; border-radius: 50%; background: currentColor }
+.good { color: var(--good) } .warn { color: var(--warn) } .bad { color: var(--bad) }
+.overview { display: grid; grid-template-columns: 1.3fr .85fr 1fr 1.2fr; margin: 18px 0 16px; padding: 17px 0; border: 1px solid var(--line); background: linear-gradient(100deg, var(--accent-soft), var(--surface) 65%); border-radius: 10px }
+.metric { display: grid; align-content: start; gap: 3px; min-width: 0; padding-inline: clamp(12px, 2.5vw, 22px) }
+.metric + .metric { border-inline-start: 1px solid var(--line) }
+.metric dt { color: var(--muted); font-size: 12px }
+.metric dd { font-size: 26px; line-height: 1.25; font-weight: 650; overflow-wrap: anywhere }
+.metric .denominator { color: var(--muted); font-size: 15px; font-weight: 500 }
+.metric small { font-size: 11px }
+progress { appearance: none; width: 100%; height: 4px; border: none; border-radius: 2px; overflow: hidden; background: var(--line); color: var(--accent) }
+progress::-webkit-progress-bar { background: var(--line) } progress::-webkit-progress-value { background: var(--accent) } progress::-moz-progress-bar { background: var(--accent) }
+button, input, textarea { font: inherit; color: inherit }
+button { justify-content: center; gap: 6px; padding: 5px 11px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); font-size: 13px; font-weight: 550; cursor: pointer }
+button:hover:not(:disabled) { border-color: var(--muted) }
+button:disabled { opacity: .5; cursor: default }
+:is(button, input, textarea, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.tabs { gap: 18px; border-bottom: 1px solid var(--line) }
+.tabs button { min-height: 37px; padding: 6px 2px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--muted) }
+.tabs button:hover:not(:disabled) { color: var(--fg); border-color: var(--line) }
+.tabs button[aria-selected=true], .tabs button[aria-selected=true]:hover { color: var(--fg); border-color: var(--accent) }
+.tabs button[aria-selected=true] .icon { color: var(--accent) }
+.tab-count { padding: 0 5px; border-radius: 4px; font-size: 11px; color: var(--muted); background: var(--surface); border: 1px solid var(--line) }
+.tab-count:empty { display: none }
+.section-heading { gap: 6px 10px; flex-wrap: wrap; align-items: baseline; margin: 20px 0 9px }
+.section-heading small { font-size: 11px }
+.surface { border: 1px solid var(--line); border-radius: 8px; background: var(--surface) }
+fieldset { min-inline-size: 0; padding: 0; border: 0 }
+.fields { display: grid; grid-template-columns: minmax(0, 2fr) minmax(140px, 1fr); gap: 16px; padding: 14px 16px }
+label { display: block; margin-bottom: 5px; font-size: 13px; font-weight: 600 }
+input, textarea { width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; background: var(--bg) }
+input:focus, textarea:focus { border-color: var(--accent) }
+input::placeholder, textarea::placeholder { color: var(--muted) }
+input[type=url], textarea { font: 13px/1.6 var(--number) }
+textarea { display: block; resize: vertical; min-height: 64px }
+.fields .hint, .detail-body .hint { margin-top: 5px }
+details > summary { cursor: pointer; font-size: 13px; color: var(--fg) }
+summary::marker { color: var(--muted); font-size: 10px }
+summary small { margin-left: 6px; font-weight: 400 }
+.model-field, .actions { border-top: 1px solid var(--line) }
+.model-field summary, .help summary { padding: 9px 16px }
+.detail-body { padding: 0 16px 12px }
+.actions { justify-content: flex-end; gap: 12px; padding: 9px 16px }
+.primary { flex: none; padding: 6px 12px; background: var(--fg); color: var(--bg); border-color: transparent }
+.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--fg) 88%, var(--bg)) }
+#notice { font-size: 12px; overflow-wrap: anywhere }
+.warning { padding: 8px 12px; margin-top: 12px; border-left: 3px solid var(--warn); background: color-mix(in srgb, var(--warn) 9%, var(--bg)); color: var(--fg); font-size: 13px }
+.empty { padding: 16px; color: var(--muted); font-size: 13px; text-align: center }
+.help { margin-top: 12px; border-top: 1px solid var(--line) }
+.help summary { color: var(--muted); padding-inline: 0 }
+.help .detail-body { padding-inline: 0; display: grid; gap: 4px }
+table { border-collapse: collapse; width: 100%; font-size: 13px }
+th, td { padding: 8px 10px; text-align: start; vertical-align: middle; overflow-wrap: anywhere }
+th { border-bottom: 1px solid var(--line); font-size: 11px; font-weight: 550; color: var(--muted) }
+tbody tr + tr { border-top: 1px solid var(--line) }
+.recent th:first-child, .recent td:first-child { padding-left: 16px }
+.recent td:last-child, .recent th:last-child { text-align: end; padding-right: 16px }
+.retry-policy { display: flex; flex-wrap: wrap; gap: 10px 22px; padding: 11px 15px }
+.retry-policy dt { color: var(--muted); font-size: 11px }
+.retry-policy dd { margin-top: 2px; font-size: 13px }
+.log-controls { position: sticky; top: 0; z-index: 1; flex-wrap: wrap; gap: 6px 12px; padding: 10px 0; background: var(--bg) }
+.filters, .pager { gap: 4px; flex-wrap: wrap }
+.filters button { padding: 4px 7px; border-color: transparent; background: transparent; color: var(--muted); white-space: nowrap }
+.filters button[aria-pressed=true] { background: var(--accent-soft); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 32%, var(--line)) }
+.filters button span { font-size: 11px }
+.pager { gap: 7px; font-size: 12px; color: var(--muted) }
+.pager button { width: 28px; height: 28px; padding: 0; color: var(--fg) }
+.error-log table { table-layout: fixed }
+.error-log th:nth-child(1) { width: 15% } .error-log th:nth-child(2) { width: 16% } .error-log th:nth-child(3) { width: 10% } .error-log th:nth-child(5) { width: 23% }
+.error-log time, .code { font-family: var(--number); font-size: 12px }
+.error-log time small, .retry-plan { display: block; color: var(--muted); font: 11px/1.5 var(--magpie-font, system-ui, sans-serif) }
+.code { display: inline-block; padding: 1px 5px; border-radius: 4px; color: var(--fg); background: color-mix(in srgb, var(--muted) 12%, var(--surface)) }
+.code.rate { color: var(--warn); background: color-mix(in srgb, var(--warn) 11%, var(--surface)) }
+.code.service { color: var(--bad); background: color-mix(in srgb, var(--bad) 10%, var(--surface)) }
+.upstream-code, .recovered { display: block; font-size: 11px }
+.upstream-code { color: var(--muted) } .recovered { color: var(--good) }
+@media (max-width: 680px) {
+  .error-log table, .error-log tbody { display: block }
+  .error-log thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden }
+  .error-log tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'code attempt' 'cause cause' 'time wait'; gap: 5px 10px; padding: 10px 12px }
+  .error-log td { display: block; padding: 0 }
+  .error-log td:nth-child(1) { grid-area: time; align-self: end; color: var(--muted) }
+  .error-log td:nth-child(2) { grid-area: code } .error-log td:nth-child(3) { grid-area: attempt; text-align: end; color: var(--muted); font-size: 12px }
+  .error-log td:nth-child(4) { grid-area: cause } .error-log td:nth-child(5) { grid-area: wait; text-align: end; font-size: 12px }
+  .upstream-code, .recovered { display: inline; margin-left: 6px }
 }
-function retryWait(row){
-  if(Number.isFinite(row.actualRetryMs))return `实等 ${formatSeconds(row.actualRetryMs)} 秒`;
-  if(row.retrySkipped)return '实际未重试';
-  if(Number.isFinite(row.retryDelayMs))return `最早 ${formatSeconds(row.retryDelayMs)} 秒后`;
-  return row.retryDelayMs===null?'不再重试':'未记录';
+@media (max-width: 530px) {
+  main { padding: 16px 12px }
+  .overview { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 12px; padding: 13px 0 }
+  .metric:nth-child(3) { border-inline-start: 0 }
+  .metric dd { font-size: 22px }
+  .fields { grid-template-columns: 1fr; gap: 12px; padding: 12px }
+  .model-field summary, .detail-body, .actions { padding-inline: 12px }
+  .log-controls { gap: 5px; padding-block: 6px } .filters { gap: 2px } .filters button { padding-inline: 5px }
+  .section-heading { margin-top: 16px } .recent td, .recent th { padding-inline: 5px }
 }
-function renderUpstreamHistory(nextReport){
-  const snapshot=JSON.stringify(nextReport);
-  if(snapshot===lastUpstreamHistory)return;
-  lastUpstreamHistory=snapshot;
-  report=nextReport;
-  const {attempts,errors,limit}=report;
-  const capacity=`最多保留 ${limit} 次尝试`;
-  $('upstreamSummary').textContent=attempts?`最近 ${attempts} 次上游尝试，${errors.length} 次报错（${percent.format(errors.length/attempts)}） · ${capacity}`:`暂无上游尝试记录 · ${capacity}`;
-  $('tabErrorCount').textContent=errors.length;
-  const counts={all:errors.length,rate:0,service:0,other:0};
-  for(const row of errors)counts[row.category]++;
-  for(const filter of filters)filter.querySelector('span').textContent=counts[filter.dataset.category];
+</style>
+</head>
+<body><main>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+  <symbol id="activity" viewBox="0 0 24 24"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></symbol>
+  <symbol id="sliders" viewBox="0 0 24 24"><path d="M10 5H3M12 19H3M14 3v4M16 17v4M21 12h-9M21 19h-5M21 5h-7M8 10v4M8 12H3"/></symbol>
+  <symbol id="list" viewBox="0 0 24 24"><path d="M3 5h.01M3 12h.01M3 19h.01M8 5h13M8 12h13M8 19h13"/></symbol>
+  <symbol id="disk" viewBox="0 0 24 24"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7M7 3v4a1 1 0 0 0 1 1h7"/></symbol>
+  <symbol id="chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+</defs></svg>
+<header>
+  <div><div class="eyebrow"><svg class="icon" aria-hidden="true"><use href="#activity"/></svg>供应商工作台 <span>/</span> dao</div><h1>千刀网关</h1></div>
+  <span id="connectionState" class="status">正在连接面板</span>
+</header>
+<p class="warning" id="connectionWarning" role="status" hidden></p>
+<dl class="overview" aria-label="网关概览">
+  <div class="metric"><dt>并发占用</dt><dd><span id="active">—</span><span class="denominator"> / <span id="savedLimit">—</span></span></dd><progress id="occupancy" value="0" max="1" aria-hidden="true"></progress></div>
+  <div class="metric"><dt>正在排队</dt><dd id="queued">—</dd></div>
+  <div class="metric"><dt>共享冷却剩余</dt><dd id="cooldown">—</dd></div>
+  <div class="metric"><dt>上游报错率</dt><dd id="errorRate">—</dd><small id="sampleSize">正在读取</small></div>
+</dl>
+<nav class="tabs" id="viewTabs" role="tablist" aria-label="千刀网关">
+  <button id="connectionTab" type="button" role="tab" aria-selected="true" aria-controls="connectionPanel"><svg class="icon" aria-hidden="true"><use href="#sliders"/></svg>连接与状态</button>
+  <button id="errorsTab" type="button" role="tab" aria-selected="false" aria-controls="errorsPanel" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="#list"/></svg>报错记录 <span class="tab-count" id="tabErrorCount"></span></button>
+</nav>
+<div id="connectionPanel" role="tabpanel" aria-labelledby="connectionTab">
+  <section aria-labelledby="settingsTitle">
+    <div class="section-heading"><h2 id="settingsTitle">连接设置</h2><small>保存后用于新请求</small></div>
+    <fieldset id="settings" class="surface" aria-labelledby="settingsTitle" disabled>
+      <div class="fields">
+        <div><label for="baseURL">千刀 Base URL</label><input id="baseURL" type="url" placeholder="https://api666.zzzcoding.org" required autocomplete="off" spellcheck="false" aria-describedby="baseHint"><p class="hint" id="baseHint">只有域名时自动补上 /v1。</p></div>
+        <div><label for="maxConcurrency">总并发上限</label><input id="maxConcurrency" type="number" min="1" step="1" required aria-describedby="limitHint"><p class="hint" id="limitHint">所有对话和账号共用，不中断已有请求。</p></div>
+      </div>
+      <details class="model-field"><summary>手填模型 <small id="modelCount">选填</small></summary>
+        <div class="detail-body"><label for="models">补充模型名称</label><textarea id="models" rows="2" spellcheck="false" placeholder="每行一个模型名称" aria-describedby="modelsHint"></textarea><p class="hint" id="modelsHint">这些名称会保留在候选列表。千刀当前开放的模型可在 dao 供应商里点「获取模型」后勾选。</p></div>
+      </details>
+      <div class="actions"><span id="notice" role="status"></span><button id="save" class="primary" type="button"><svg class="icon" aria-hidden="true"><use href="#disk"/></svg>保存设置</button></div>
+    </fieldset>
+  </section>
+  <section aria-labelledby="historyTitle">
+    <div class="section-heading"><h2 id="historyTitle">最近请求</h2><small>本次运行 · 最多 20 条</small></div>
+    <div class="surface recent"><table id="history" hidden><thead><tr><th scope="col">本机时间</th><th scope="col">结果</th><th scope="col">尝试</th><th scope="col">耗时</th></tr></thead><tbody></tbody></table><p class="empty" id="empty">正在读取请求记录…</p></div>
+  </section>
+  <details class="help"><summary>账号、模型与交付</summary><div class="hint detail-body">
+    <p>API Key 在 dao 供应商里填写，余额显示在账号用量中。千刀关闭时保留上次的模型列表；若余额查询失败，已有余额仅供参考。</p>
+    <p>Fast 使用模型选择器里的闪电开关。网关收齐一轮回答后再交付，不会逐字显示。</p>
+  </div></details>
+</div>
+<div id="errorsPanel" role="tabpanel" aria-labelledby="errorsTab" hidden>
+  <section aria-labelledby="upstreamTitle">
+    <div class="section-heading"><h2 id="upstreamTitle">上游报错记录</h2><small id="upstreamSummary">正在读取记录…</small></div>
+    <dl class="surface retry-policy" aria-label="重试规则">
+      <div><dt>每次请求上限</dt><dd id="retryLimit">—</dd></div><div><dt>限流重试间隔</dt><dd id="rateDelays">—</dd></div><div><dt>其他临时错误重试间隔</dt><dd id="errorDelays">—</dd></div>
+    </dl>
+    <div class="log-controls" id="logControls">
+      <div class="filters" id="errorFilters" role="group" aria-label="报错类型">
+        <button type="button" data-category="all" aria-pressed="true">全部 <span></span></button><button type="button" data-category="rate" aria-pressed="false">限流 <span></span></button><button type="button" data-category="service" aria-pressed="false">服务与连接 <span></span></button><button type="button" data-category="other" aria-pressed="false">其他 <span></span></button>
+      </div>
+      <div class="pager" id="errorPager" hidden><button id="prevErrors" type="button" title="上一页" aria-label="上一页"><svg class="icon" aria-hidden="true"><use href="#chevron-left"/></svg></button><span id="errorRange" aria-live="polite"></span><button id="nextErrors" type="button" title="下一页" aria-label="下一页"><svg class="icon" aria-hidden="true"><use href="#chevron-right"/></svg></button></div>
+    </div>
+    <p class="surface empty" id="logEmpty">正在读取报错记录…</p>
+    <div class="surface error-log" id="upstreamErrors" hidden><table><thead><tr><th scope="col">本机时间</th><th scope="col">状态码</th><th scope="col">尝试</th><th scope="col">报错原因</th><th scope="col">重试等待</th></tr></thead><tbody></tbody></table></div>
+  </section>
+</div>
+</main><script>
+const token='__PAGE_TOKEN__';
+const $ = id => document.getElementById(id);
+const clock = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+const calendar = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' });
+const percent = new Intl.NumberFormat('zh-CN', { style: 'percent', maximumFractionDigits: 1 });
+const seconds = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2, useGrouping: false });
+const formatSeconds = ms => seconds.format(ms / 1000);
+const pageSize = 20;
+const filters = $('errorFilters').querySelectorAll('button');
+const tabs = Array.from($('viewTabs').querySelectorAll('button'));
+let loaded = false, refreshing = false, connected = false, cooldownUntil = 0;
+let lastUpstreamHistory, report, selectedCategory = 'all', errorPage = 0;
+
+function text(tag, value, className) {
+  const element = document.createElement(tag);
+  element.textContent = value;
+  if (className) element.className = className;
+  return element;
+}
+function selectTab(selected) {
+  for (const tab of tabs) {
+    const active = tab === selected;
+    tab.setAttribute('aria-selected', String(active));
+    tab.tabIndex = active ? 0 : -1;
+    $(tab.getAttribute('aria-controls')).hidden = !active;
+  }
+}
+function renderCooldown() {
+  $('cooldown').textContent = connected ? `${Math.max(0, Math.ceil((cooldownUntil - Date.now()) / 1000))} 秒` : '未知';
+}
+function renderRetryPolicy(policy) {
+  const intervals = delays => {
+    const steps = delays.slice(0, policy.maxAttempts - 1);
+    return steps.length ? `${steps.map(formatSeconds).join(' / ')} 秒` : '不重试';
+  };
+  $('retryLimit').textContent = `最多 ${policy.maxAttempts} 次（含首次）`;
+  $('rateDelays').textContent = intervals(policy.rateDelays);
+  $('errorDelays').textContent = intervals(policy.errorDelays);
+}
+function retryWait(row) {
+  if (Number.isFinite(row.actualRetryMs)) return `实等 ${formatSeconds(row.actualRetryMs)} 秒`;
+  if (row.retrySkipped) return '实际未重试';
+  if (Number.isFinite(row.retryDelayMs)) return `最早 ${formatSeconds(row.retryDelayMs)} 秒后`;
+  return row.retryDelayMs === null ? '不再重试' : '未记录';
+}
+function renderUpstreamHistory(nextReport) {
+  const snapshot = JSON.stringify(nextReport);
+  if (snapshot === lastUpstreamHistory) return;
+  lastUpstreamHistory = snapshot;
+  report = nextReport;
+  const { attempts, errors, limit } = report;
+  $('errorRate').textContent = attempts ? percent.format(errors.length / attempts) : '—';
+  $('sampleSize').textContent = attempts ? `最近 ${attempts} 次尝试` : '暂无尝试';
+  $('upstreamSummary').textContent = `${attempts} 次上游尝试 · ${errors.length} 次报错 · 最多保留 ${limit} 次尝试`;
+  $('tabErrorCount').textContent = errors.length;
+  const counts = { all: errors.length, rate: 0, service: 0, other: 0 };
+  for (const row of errors) counts[row.category]++;
+  for (const filter of filters) filter.querySelector('span').textContent = counts[filter.dataset.category];
   renderErrorPage();
 }
-function renderErrorPage(){
-  if(!report)return;
-  const filtered=selectedCategory==='all'?report.errors:report.errors.filter(row=>row.category===selectedCategory);
-  const pages=Math.ceil(filtered.length/pageSize);
-  errorPage=Math.max(0,Math.min(errorPage,pages-1));
-  const offset=errorPage*pageSize;
-  const entries=filtered.slice(offset,offset+pageSize);
-  $('logEmpty').hidden=!!entries.length||!report.attempts;
-  $('logEmpty').textContent=selectedCategory==='all'?'这批尝试没有报错。':'这个分类没有报错。';
-  $('errorPager').hidden=!entries.length;
-  $('prevErrors').disabled=errorPage===0;
-  $('nextErrors').disabled=errorPage>=pages-1;
-  $('errorRange').textContent=entries.length?`${offset+1}–${offset+entries.length} / ${filtered.length}`:'';
-  const log=$('upstreamErrors');const tbody=log.querySelector('tbody');
-  const rows=entries.map(row=>{
-    const tr=document.createElement('tr');
-    const time=document.createElement('time');const date=new Date(row.time);
-    time.dateTime=date.toISOString();time.textContent=timestamp.format(date);
-    let code=row.status===null?'无 HTTP 码':`HTTP ${row.status}`;
-    if(row.errorCode&&row.errorCode!==String(row.status))code+=` / 上游 ${row.errorCode}`;
-    for(const value of [time,code,`第 ${row.attempt} 次`,row.message+(row.recovered?'（已恢复）':'')]){
-      const td=document.createElement('td');td.append(value);tr.append(td);
+function renderErrorPage() {
+  if (!report) return;
+  const filtered = selectedCategory === 'all' ? report.errors : report.errors.filter(row => row.category === selectedCategory);
+  const pages = Math.ceil(filtered.length / pageSize);
+  errorPage = Math.max(0, Math.min(errorPage, pages - 1));
+  const offset = errorPage * pageSize;
+  const entries = filtered.slice(offset, offset + pageSize);
+  $('logEmpty').hidden = !!entries.length;
+  $('logEmpty').textContent = !report.attempts ? '还没有上游尝试记录。' : selectedCategory === 'all' ? '这批尝试没有报错。' : '这个分类没有报错。';
+  $('errorPager').hidden = !entries.length;
+  $('prevErrors').disabled = errorPage === 0;
+  $('nextErrors').disabled = errorPage >= pages - 1;
+  $('errorRange').textContent = entries.length ? `${offset + 1}–${offset + entries.length} / ${filtered.length}` : '';
+  const rows = entries.map(row => {
+    const date = new Date(row.time);
+    const time = text('time', clock.format(date));
+    time.dateTime = date.toISOString();
+    time.append(text('small', calendar.format(date)));
+    const timeCell = document.createElement('td'); timeCell.append(time);
+    const code = document.createElement('td');
+    code.append(text('span', row.status === null ? '无 HTTP 码' : `HTTP ${row.status}`, `code ${row.category}`));
+    if (row.errorCode && row.errorCode !== String(row.status)) code.append(text('span', `上游 ${row.errorCode}`, 'upstream-code'));
+    const cause = text('td', row.message);
+    if (row.recovered) cause.append(text('span', '已恢复', 'recovered'));
+    const timing = text('td', retryWait(row));
+    if ((Number.isFinite(row.actualRetryMs) || row.retrySkipped) && Number.isFinite(row.retryDelayMs)) {
+      timing.append(text('span', `原计划最早 ${formatSeconds(row.retryDelayMs)} 秒后`, 'retry-plan'));
     }
-    const timing=document.createElement('td');timing.textContent=retryWait(row);
-    if((Number.isFinite(row.actualRetryMs)||row.retrySkipped)&&Number.isFinite(row.retryDelayMs)){
-      const plan=document.createElement('span');plan.className='retry-plan';
-      plan.textContent=`原计划最早 ${formatSeconds(row.retryDelayMs)} 秒后`;timing.append(plan);
-    }
-    tr.append(timing);
+    const tr = document.createElement('tr'); tr.append(timeCell, code, text('td', `第 ${row.attempt} 次`), cause, timing);
     return tr;
   });
-  tbody.replaceChildren(...rows);log.hidden=!rows.length;
+  $('upstreamErrors').querySelector('tbody').replaceChildren(...rows);
+  $('upstreamErrors').hidden = !rows.length;
 }
-async function api(path,options={}){const response=await fetch(new URL(path,location.href),{...options,headers:{'x-qiandao-page':token,...options.headers}});const data=await response.json();if(!response.ok)throw new Error(data.error||'请求失败');return data}
-async function refresh(){
-  if(refreshing)return;
-  refreshing=true;
-  try{
-    const data=await api('api/state',{signal:AbortSignal.timeout(5000)});
-    if(!loaded){
-      $('baseURL').value=data.settings.baseURL;$('maxConcurrency').value=data.settings.maxConcurrency;
-      $('models').value=data.settings.models.join('\n');renderRetryPolicy(data.retryPolicy);loaded=true;
-    }
-    $('active').textContent=data.scheduler.active;$('queued').textContent=data.scheduler.queued;
-    connected=true;cooldownUntil=data.scheduler.cooldownUntil;renderCooldown();
-    const tbody=$('history').querySelector('tbody');tbody.replaceChildren();
-    for(const row of data.recent){
-      const tr=document.createElement('tr');
-      for(const value of [new Date(row.time).toLocaleTimeString('zh-CN'),row.phase,row.attempts+' 次',(row.ms/1000).toFixed(1)+' 秒']){
-        const td=document.createElement('td');td.textContent=value;tr.append(td);
-      }
-      tbody.append(tr);
-    }
-    $('history').hidden=!data.recent.length;$('empty').hidden=!!data.recent.length;
-    renderUpstreamHistory(data.upstreamHistory);
-    $('connectionWarning').hidden=true;
-  }catch{
-    connected=false;renderCooldown();
-    $('connectionWarning').textContent=loaded?'连接中断，显示上次读取的数据。':'暂时连不上 dao，正在重连。';
-    $('connectionWarning').hidden=false;
-    if(!loaded)$('upstreamSummary').textContent='暂时读不到上游记录。';
-  }finally{refreshing=false;}
+function renderRecent(recent) {
+  const rows = recent.map(row => {
+    const state = row.phase === '已完成' ? 'good' : row.phase === '已失败' ? 'bad' : row.phase === '未完成' ? 'warn' : '';
+    const result = document.createElement('td'); result.append(text('span', row.phase, `status ${state}`));
+    const tr = document.createElement('tr');
+    tr.append(text('td', clock.format(row.time)), result, text('td', `${row.attempts} 次`), text('td', `${(row.ms / 1000).toFixed(1)} 秒`));
+    return tr;
+  });
+  $('history').querySelector('tbody').replaceChildren(...rows);
+  $('history').hidden = !rows.length;
+  $('empty').hidden = !!rows.length;
+  $('empty').textContent = '本次运行还没有完成的请求。';
 }
-async function saveSettings(){if($('save').disabled)return;for(const id of ['baseURL','maxConcurrency']){if(!$(id).checkValidity()){$('notice').textContent=$(id).validationMessage;$(id).reportValidity();return}}$('save').disabled=true;$('notice').textContent='正在保存……';try{const data=await api('api/settings',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({baseURL:$('baseURL').value,maxConcurrency:Number($('maxConcurrency').value),models:$('models').value})});$('baseURL').value=data.settings.baseURL;$('notice').textContent='已保存，设置已生效。';await refresh()}catch(error){$('notice').textContent=error.message}finally{$('save').disabled=false}}
-for(const tab of tabs){
-  tab.onclick=()=>selectTab(tab);
-  tab.onkeydown=event=>{
-    if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+function changeErrorPage() {
+  renderErrorPage();
+  const list = $('upstreamErrors').hidden ? $('logEmpty') : $('upstreamErrors');
+  const offset = list.getBoundingClientRect().top - $('logControls').getBoundingClientRect().bottom;
+  if (offset < -1) window.scrollBy(0, offset);
+}
+async function api(path, options = {}) {
+  const response = await fetch(new URL(path, location.href), { ...options, headers: { 'x-qiandao-page': token, ...options.headers } });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || '请求失败');
+  return data;
+}
+async function refresh() {
+  if (refreshing) return;
+  refreshing = true;
+  try {
+    const data = await api('api/state', { signal: AbortSignal.timeout(5000) });
+    if (!loaded) {
+      $('baseURL').value = data.settings.baseURL; $('maxConcurrency').value = data.settings.maxConcurrency;
+      $('models').value = data.settings.models.join('\n'); $('settings').disabled = false;
+      loaded = true;
+    }
+    $('modelCount').textContent = data.settings.models.length ? `已保存 ${data.settings.models.length} 个` : '选填';
+    $('active').textContent = data.scheduler.active; $('queued').textContent = data.scheduler.queued;
+    $('savedLimit').textContent = data.settings.maxConcurrency;
+    $('occupancy').max = data.settings.maxConcurrency; $('occupancy').value = data.scheduler.active;
+    connected = true; cooldownUntil = data.scheduler.cooldownUntil; renderCooldown();
+    renderRetryPolicy(data.retryPolicy); renderRecent(data.recent); renderUpstreamHistory(data.upstreamHistory);
+    $('connectionState').textContent = '本机面板已连接'; $('connectionState').className = 'status good';
+    $('connectionWarning').hidden = true;
+  } catch {
+    connected = false; renderCooldown();
+    $('connectionState').textContent = '面板连接中断'; $('connectionState').className = 'status warn';
+    $('connectionWarning').textContent = loaded ? '连接中断，显示上次读取的数据。' : '暂时连不上 dao 设置服务，正在重连。';
+    $('connectionWarning').hidden = false;
+    if (!loaded) {
+      $('sampleSize').textContent = '未读取'; $('empty').textContent = '暂时读不到请求记录。';
+      $('upstreamSummary').textContent = ''; $('logEmpty').textContent = '暂时读不到上游记录。';
+    }
+  } finally { refreshing = false; }
+}
+async function saveSettings() {
+  if ($('settings').disabled) return;
+  const notice = $('notice');
+  for (const id of ['baseURL', 'maxConcurrency']) {
+    if (!$(id).checkValidity()) { notice.className = 'bad'; notice.textContent = $(id).validationMessage; $(id).reportValidity(); return; }
+  }
+  $('settings').disabled = true; notice.className = ''; notice.textContent = '正在保存…';
+  try {
+    const data = await api('api/settings', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ baseURL: $('baseURL').value, maxConcurrency: Number($('maxConcurrency').value), models: $('models').value }) });
+    $('baseURL').value = data.settings.baseURL; $('models').value = data.settings.models.join('\n');
+    notice.className = 'good'; notice.textContent = '已保存，设置已生效。'; await refresh();
+  } catch (error) { notice.className = 'bad'; notice.textContent = error.message; }
+  finally { $('settings').disabled = false; }
+}
+for (const tab of tabs) {
+  tab.onclick = () => selectTab(tab);
+  tab.onkeydown = event => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
     event.preventDefault();
-    const selected=event.key==='Home'?tabs[0]:event.key==='End'?tabs.at(-1):tabs.find(other=>other!==tab);
-    selectTab(selected);selected.focus();
+    const selected = event.key === 'Home' ? tabs[0] : event.key === 'End' ? tabs.at(-1) : tabs.find(other => other !== tab);
+    selectTab(selected); selected.focus();
   };
 }
-for(const filter of filters)filter.onclick=()=>{
-  selectedCategory=filter.dataset.category;errorPage=0;
-  for(const button of filters)button.setAttribute('aria-pressed',String(button===filter));
-  renderErrorPage();
+for (const filter of filters) filter.onclick = () => {
+  selectedCategory = filter.dataset.category; errorPage = 0;
+  for (const button of filters) button.setAttribute('aria-pressed', String(button === filter));
+  changeErrorPage();
 };
-$('prevErrors').onclick=()=>{errorPage--;renderErrorPage();};
-$('nextErrors').onclick=()=>{errorPage++;renderErrorPage();};
-$('save').onclick=saveSettings;for(const id of ['baseURL','maxConcurrency'])$(id).onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();saveSettings()}};
-refresh();setInterval(refresh,2000);setInterval(renderCooldown,1000);
+$('prevErrors').onclick = () => { errorPage--; changeErrorPage(); };
+$('nextErrors').onclick = () => { errorPage++; changeErrorPage(); };
+$('save').onclick = saveSettings;
+for (const id of ['baseURL', 'maxConcurrency']) $(id).onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); saveSettings(); } };
+refresh(); setInterval(refresh, 2000); setInterval(renderCooldown, 1000);
 </script></body></html>
