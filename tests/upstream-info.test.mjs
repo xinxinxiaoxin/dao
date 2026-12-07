@@ -27,7 +27,23 @@ test('native models hook reads current upstream models with the saved key', asyn
   assert.equal(calls.length, 1);
   assert.equal(calls[0].url, 'https://example.invalid/api/v1/models');
   assert.equal(new Headers(calls[0].init.headers).get('authorization'), 'Bearer fixture-key');
-  assert.deepEqual(list['gpt-6.1-sol'].serviceTiers, ['priority']);
+  assert.deepEqual(list['gpt-6.1-sol'].serviceTiers, ['priority', 'ultrafast']);
+  assert.deepEqual(list['manual-model'].serviceTiers, ['priority']);
+});
+
+test('manual IDs and cached candidates keep per-model speed controls when the upstream closes', async t => {
+  let closed = false;
+  const { hooks, settings } = await setup(t, async () => closed ? new Response(null, { status: 503 }) : Response.json({ data: [{ id: 'gpt-6-astra' }] }));
+  await settings.save({ ...(await settings.read()), models: ['gpt-6.2-astra', 'openai/gpt-6.2-sol-2026-12-01', 'gpt-6.1-terra'] });
+  const provider = { models: { alias: { api: { id: 'gpt-6.1-sol' } }, special: { serviceTiers: ['priority', 'ultrafast'] } } };
+  await hooks.provider.models(provider, { auth });
+  closed = true;
+  const models = await hooks.provider.models(provider, { auth });
+  assert.equal(models[Symbol.for('magpie.fellBack')], true);
+  for (const id of ['gpt-6-astra', 'gpt-6.2-astra', 'openai/gpt-6.2-sol-2026-12-01', 'alias', 'special']) {
+    assert.deepEqual(models[id].serviceTiers, ['priority', 'ultrafast'], id);
+  }
+  assert.deepEqual(models['gpt-6.1-terra'].serviceTiers, ['priority']);
 });
 
 test('refresh replaces remote candidates and a closure keeps the last successful list', async t => {

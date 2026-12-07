@@ -202,7 +202,7 @@ try {
   await json(path.join(catalogDir, 'models.json'), { openai: { id: 'openai', models: { 'gpt-6-astra': { id: 'gpt-6-astra', reasoning: true, reasoning_options: [{ type: 'effort', values: ['low', 'medium', 'high', 'xhigh', 'max'] }] } } } });
   await cli('plugin', 'add', fixture);
   let listed = JSON.parse(await cli('plugin', '--json'));
-  assert.ok(listed.providers?.some(row => row.id === 'qiandao-gateway'), JSON.stringify(listed));
+  assert.ok(listed.loaded?.some(row => row.provides?.includes('qiandao-gateway')), JSON.stringify(listed));
   console.log('PASS: packaged provider loads without credentials');
   const installed = JSON.parse(await readFile(path.join(config, 'plugins.json'), 'utf8'));
   installed.plugins[0].options = { settingsPort: pagePort };
@@ -281,6 +281,27 @@ try {
   assert.deepEqual((await savedProvider()).models, picksBefore.filter(id => id !== 'remote-new'), 'Reopening should remove only the delisted upstream pick');
   console.log('PASS: native model refresh updates candidates without selecting them; closure keeps models and login, balance is unavailable rather than zero');
   const post = (body = {}, signal = AbortSignal.timeout(20000)) => fetch(`http://${addr}/v1/responses`, { method: 'POST', headers: { 'content-type': 'application/json', 'user-agent': 'codex_cli_rs/fixture', originator: 'codex_cli_rs', 'session-id': 'fixture-session', 'thread-id': 'fixture-thread' }, body: JSON.stringify({ model: 'qiandao-gateway/gpt-6-astra', input: 'fixture', stream: false, ...body }), signal });
+  const providerModel = async id => (await webAPI('providers')).providers.find(provider => provider.id === 'qiandao-gateway').models.find(model => model.id === id);
+  const targetModel = 'gpt-6-astra';
+  const speedControls = await providerModel(targetModel);
+  assert.ok(speedControls.canFast && speedControls.canUltra, 'The native Model settings sheet must offer both Fast and Ultrafast on Astra');
+  assert.ok(!(await providerModel('future-model')).canUltra, 'An unknown model must not advertise Ultrafast');
+  for (const tier of ['priority', 'ultrafast', '']) {
+    await webAPI('provider/save', { id: 'qiandao-gateway', models: (await savedProvider()).models, modelPrefs: { [targetModel]: { tier } } });
+    assert.equal((await providerModel(targetModel)).tier || '', tier, 'Reopening Model settings lost the saved tier');
+    mode = tier === 'ultrafast' ? 'recover' : 'pass'; recover = 0;
+    const start = captures.length;
+    const response = await post(); assert.equal(response.status, 200, await response.text());
+    assert.deepEqual(captures.slice(start).map(capture => capture.body.service_tier), Array(tier === 'ultrafast' ? 3 : 1).fill(tier || undefined));
+    if (tier === 'ultrafast') {
+      mode = 'tier-rejected';
+      const beforeRejection = captures.length;
+      const refused = await post(); assert.equal(refused.status, 400, await refused.text());
+      assert.deepEqual(captures.slice(beforeRejection).map(capture => capture.body.service_tier), ['ultrafast']);
+    }
+  }
+  recover = 0;
+  console.log('PASS: native provider Model settings save and reopen all three tiers without an agent pick; every retry retains Ultrafast');
   {
     const names = ['spawn_agent', 'send_message', 'followup_task'];
     const definition = name => ({ type: 'function', name, parameters: { type: 'object', properties: { message: { type: 'string', encrypted: true } } } });
@@ -553,6 +574,7 @@ try {
   }
   if (process.env.QIANDAO_UI_MODE === '1') {
     mode = 'pass';
+    await webAPI('agent-fast', { for: 'codex', ref: 'qiandao-gateway/gpt-6-astra', fast: false });
     remoteModels = ['gpt-6-astra', 'gpt-6.1-sol', 'codex-auto-review', 'gpt-5.3-codex-spark'];
     await json(path.join(config, 'qiandao-gateway/settings.json'), { baseURL: `http://127.0.0.1:${upstreamPort}/v1`, maxConcurrency: 5, models: [] });
     await webAPI('provider/save', { id: 'qiandao-gateway', models: ['gpt-6-astra'] });
@@ -565,9 +587,11 @@ try {
     const uiSaved = JSON.parse(await readFile(path.join(config, 'qiandao-gateway/settings.json'), 'utf8'));
     assert.equal(uiSaved.baseURL, `http://127.0.0.1:${upstreamPort}/v1`);
     assert.equal(uiSaved.maxConcurrency, 3);
+    const savedTier = (await providerModel('gpt-6-astra')).tier;
     const uiResponse = await post(); const uiBody = await uiResponse.text();
     assert.equal(uiResponse.status, 200, uiBody);
     assert.equal(captures.at(-1).url, '/v1/responses');
+    assert.equal(captures.at(-1).body.service_tier, savedTier || undefined);
     console.log('PASS: browser-saved settings persist and the provider sends to that upstream successfully');
   }
   await writeFile(path.join(parent, 'last-host-result.json'), JSON.stringify({ version: manifest.version, passed: true, at: new Date().toISOString() }));
