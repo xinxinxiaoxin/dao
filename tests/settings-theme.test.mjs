@@ -10,7 +10,10 @@ const theme = { dark: true, tokens: { bg: '#1b1b20', accent: '#adb1f8', font: '"
 
 async function launch(service) {
   let destination;
-  const magpie = { ready: Promise.resolve(theme), theme, service, options: { get: async () => ({ settingsPort: 43123 }) } };
+  const magpie = { ready: Promise.resolve(theme), theme, service, options: { async get() {
+    assert.equal(service, undefined, 'the web service URL already includes the configured port');
+    return { settingsPort: 43123 };
+  } } };
   const location = { href: 'https://host.invalid/plugin/launch.html', replace(url) { destination = new URL(url); } };
   await runInNewContext(launcher, { location, magpie, window: { magpie }, URL, URLSearchParams });
   return destination;

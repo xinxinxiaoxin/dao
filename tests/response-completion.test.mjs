@@ -44,6 +44,23 @@ test('event names and DONE do not bypass Responses deliverability checks', () =>
   }
 });
 
+test('SSE classification respects multiline data, event names and comment lines', () => {
+  const item = { type: 'function_call', call_id: 'call_1', name: 'lookup', arguments: '{}' };
+  const frames = [
+    ': data: not an event',
+    `event: response.output_item.done\ndata: {"item":\ndata: ${JSON.stringify(item)}}\nid: 17`,
+    `data: ${JSON.stringify({ type: 'response.completed', response: { status: 'completed', output: [item] } })}`,
+    'data: [DONE]',
+  ];
+  for (const newline of ['\n', '\r\n']) {
+    const input = Buffer.from(frames.join('\n\n').replaceAll('\n', newline));
+    const result = classify(200, 'text/event-stream', input);
+    assert.equal(result.retry, false);
+    assert.equal(result.singleDelivery, true);
+    assert.deepEqual(result.response.itemTypes, [{ type: 'function_call' }]);
+  }
+});
+
 test('tool calls, refusals, final answers and explicit incomplete responses stay deliverable', () => {
   const message = { type: 'message', role: 'assistant', phase: 'commentary', content: [{ type: 'output_text', text: 'I will check.' }] };
   for (const item of [

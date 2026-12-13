@@ -1,6 +1,6 @@
 {
   "name": "dao",
-  "version": "0.1.0-rc.14",
+  "version": "0.1.0-rc.15",
   "private": true,
   "type": "module",
   "main": "./provider.mjs",
@@ -16,7 +16,7 @@
     "name": "dao",
     "summary": {"zh": "千刀请求的共享并发、温和重试与 Fast；地址和并发可在插件页面修改。", "en": "QianDao provider with shared concurrency, bounded retries and Priority support."},
     "middleware": "./qiandao.middleware.mjs",
-    "page": {"title": "dao", "file": "ui/launch.html", "service": {"port": 38418, "option": "settingsPort"}},
+    "page": {"title": "dao", "file": "ui/launch.html", "icon": "ui/icon.svg", "service": {"port": 38418, "option": "settingsPort"}},
     "options": {"settingsPort": 38418}
   }
 }

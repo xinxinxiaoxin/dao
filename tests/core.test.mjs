@@ -147,6 +147,53 @@ test('并发池跨实例共用，调低不杀已有请求且取消退出队列',
   assert.equal((await scheduler.snapshot()).active, 0);
 });
 
+test('a local slot release admits the queued request without an extra polling read', async t => {
+  const { settings, scheduler } = await fixture(t, 1);
+  const waiter = new Scheduler(settings);
+  const signal = new AbortController().signal;
+  const release = await scheduler.acquire(signal, Date.now() + 3000);
+  const reads = t.mock.method(waiter, 'readState');
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
+  const waiting = waiter.acquire(signal, Date.now() + 3000);
+  await release();
+  const next = await waiting;
+  assert.ok(next);
+  const count = reads.mock.callCount();
+  await next();
+  assert.equal(count, 2, 'only enqueue and admission should need the shared state');
+});
+
+test('a slot released during a poll is not missed when the read returns an older state', async t => {
+  const { settings, scheduler } = await fixture(t, 1);
+  const waiter = new Scheduler(settings);
+  const signal = new AbortController().signal;
+  const release = await scheduler.acquire(signal, Date.now() + 3000);
+  const readState = waiter.readState.bind(waiter);
+  const reads = t.mock.method(waiter, 'readState', async () => {
+    const state = await readState();
+    if (state.queue.length && state.active.length) await release();
+    return state;
+  });
+  const next = await waiter.acquire(signal, Date.now() + 3000);
+  assert.ok(next);
+  const count = reads.mock.callCount();
+  await next();
+  assert.equal(count, 3, 'a stale poll should go directly to admission after the release');
+});
+
+test('cancelling a local lock waiter does not wait for the current writer', async t => {
+  const { scheduler } = await fixture(t);
+  const entered = Promise.withResolvers(), unlock = Promise.withResolvers();
+  const holding = scheduler.transaction(async () => { entered.resolve(); await unlock.promise; });
+  await entered.promise;
+  const controller = new AbortController();
+  const waiting = scheduler.acquire(controller.signal, Date.now() + 3000);
+  controller.abort();
+  try { await assert.rejects(waiting, { name: 'AbortError' }); }
+  finally { unlock.resolve(); await holding; }
+  assert.equal((await scheduler.snapshot()).attempts, 0);
+});
+
 test('排队准入期限到期，冷却不占上游名额', async t => {
   const { scheduler } = await fixture(t, 1);
   await scheduler.cooldown(Date.now() + 5000);

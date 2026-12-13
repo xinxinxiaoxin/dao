@@ -604,5 +604,5 @@ try {
   upstream.closeAllConnections(); await new Promise(resolve => upstream.close(resolve));
   if (originalGateway) { originalGateway.server.closeAllConnections(); await new Promise(resolve => originalGateway.server.close(resolve)); }
   assert.equal(path.dirname(await realpath(directory)), await realpath(parent));
-  await rm(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
+  await rm(directory, { recursive: true, force: true, maxRetries: 12, retryDelay: 200 });
 }

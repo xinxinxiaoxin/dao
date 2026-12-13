@@ -66,6 +66,25 @@ test('removing a settings model takes effect in the same plugin host', async t =
   assert.equal(models['remove-me'], undefined);
 });
 
+test('byte request bodies keep their original Unicode and selected speed on retry', async t => {
+  const dir = await directory(t);
+  const sent = [];
+  const hooks = await createProvider({ noPage: true, policy: { errorDelays: [0] }, fetchUpstream: async request => {
+    sent.push(await request.text());
+    return sent.length === 1 ? new Response(null, { status: 503 }) : answer();
+  } })({ directory: dir });
+  const settings = await createSettings(join(dir, 'qiandao-gateway'));
+  await settings.save({ baseURL: 'https://example.invalid', maxConcurrency: 1 });
+  const loader = await hooks.auth.loader(async () => ({ type: 'api', key: 'fixture' }));
+  const original = { model: 'qiandao-gateway/gpt-6-astra', input: '请读取“工程”目录 📁' };
+  const body = { model: 'gpt-6-astra', service_tier: 'ultrafast', client_metadata: { _qiandao_request: { id: 'bytes', attempt: 1, original } } };
+  const response = await loader.fetch('https://qiandao.invalid/v1/responses', { method: 'POST', body: Buffer.from(JSON.stringify(body)) });
+  assert.equal(response.status, 200);
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1], sent[0]);
+  assert.deepEqual(JSON.parse(sent[0]), { ...original, model: body.model, service_tier: 'ultrafast' });
+});
+
 test('explicit model capabilities survive the models hook', async t => {
   const dir = await directory(t);
   const hooks = await createProvider({ noPage: true })({ directory: dir });
