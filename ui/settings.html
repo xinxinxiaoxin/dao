@@ -206,7 +206,7 @@ tbody tr:hover { background: var(--inset) }
     </fieldset>
     <details class="help"><summary><svg class="icon" aria-hidden="true"><use href="#chevron-right"/></svg>在哪里设置 API Key 和模型速度？</summary><div class="hint detail-body">
       <p>在 dao 供应商里填写 API Key，在账号用量里查看余额。千刀关闭期间会保留上次的模型列表，查不到余额时显示的旧数据仅供参考。</p>
-      <p>在 dao 供应商的「模型设置」里选择默认速度，点「完成」保存。网关会收齐一轮回答再交付。</p>
+      <p>在 dao 供应商的「模型设置」里选择默认速度，先点「完成」，再回到供应商编辑页点「保存」。网关会收齐一轮回答再交付。</p>
     </div></details>
   </section>
   <section aria-labelledby="historyTitle">
@@ -241,7 +241,9 @@ const formatSeconds = ms => seconds.format(ms / 1000);
 const pageSize = 20;
 const filters = $('errorFilters').querySelectorAll('button');
 const tabs = Array.from($('viewTabs').querySelectorAll('button'));
-let loaded = false, refreshing = false, connected = false, cooldownUntil = 0;
+let loaded = false, connected = false, cooldownUntil = 0;
+let panelVisible = new URLSearchParams(location.hash.slice(1)).get('visible') !== 'false';
+let currentRefresh;
 let lastRecent, lastUpstreamHistory, report, selectedCategory = 'all', errorPage = 0;
 let pendingRecent, pendingErrors = false, refreshTimer, cooldownTimer;
 
@@ -365,11 +367,17 @@ async function api(path, options = {}) {
   if (!response.ok) throw new Error(data.error || '请求失败');
   return data;
 }
+function cancelRefresh() {
+  currentRefresh?.abort();
+  currentRefresh = undefined;
+}
 async function refresh() {
-  if (document.hidden || refreshing) return;
-  refreshing = true;
+  if (document.hidden || !panelVisible || currentRefresh) return;
+  const controller = new AbortController();
+  currentRefresh = controller;
   try {
-    const data = await api('api/state', { signal: AbortSignal.timeout(5000) });
+    const data = await api('api/state', { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]) });
+    if (controller.signal.aborted) return;
     if (!loaded) {
       $('baseURL').value = data.settings.baseURL; $('maxConcurrency').value = data.settings.maxConcurrency;
       $('models').value = data.settings.models.join('\n'); $('settings').disabled = false;
@@ -388,6 +396,7 @@ async function refresh() {
     connected = true; cooldownUntil = data.scheduler.cooldownUntil; renderCooldown();
     renderRetryPolicy(data.retryPolicy); renderRecent(data.recent); renderUpstreamHistory(data.upstreamHistory);
   } catch {
+    if (controller.signal.aborted) return;
     connected = false; renderCooldown();
     $('connectionState').textContent = '面板连接中断'; $('connectionState').className = 'status warn';
     $('connectionWarning').textContent = loaded ? '连接中断，显示上次读取的数据。' : '暂时连不上 dao 设置服务，正在重连。';
@@ -396,7 +405,7 @@ async function refresh() {
       $('sampleSize').textContent = '未读取'; $('empty').textContent = '暂时读不到请求记录。';
       $('upstreamSummary').textContent = ''; $('logEmpty').textContent = '暂时读不到上游记录。';
     }
-  } finally { refreshing = false; }
+  } finally { if (currentRefresh === controller) currentRefresh = undefined; }
 }
 async function saveSettings() {
   if ($('settings').disabled) return;
@@ -408,7 +417,8 @@ async function saveSettings() {
   try {
     const data = await api('api/settings', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ baseURL: $('baseURL').value, maxConcurrency: Number($('maxConcurrency').value), models: $('models').value }) });
     $('baseURL').value = data.settings.baseURL; $('models').value = data.settings.models.join('\n');
-    notice.className = 'good'; notice.textContent = '已保存，设置已生效。'; await refresh();
+    notice.className = 'good'; notice.textContent = '已保存，设置已生效。';
+    cancelRefresh(); refresh();
   } catch (error) { notice.className = 'bad'; notice.textContent = error.message; }
   finally { $('settings').disabled = false; }
 }
@@ -432,14 +442,23 @@ $('save').onclick = saveSettings;
 $('settings').oninput = () => { $('notice').className = 'hint'; setText('notice', '修改尚未保存'); };
 for (const id of ['baseURL', 'maxConcurrency']) $(id).onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); saveSettings(); } };
 function watchPage() {
-  if (document.hidden) {
+  if (document.hidden || !panelVisible) {
     clearInterval(refreshTimer); clearInterval(cooldownTimer);
+    refreshTimer = undefined;
+    cancelRefresh();
     return;
   }
+  if (refreshTimer !== undefined) return;
   refreshTimer = setInterval(refresh, 2000);
   cooldownTimer = setInterval(renderCooldown, 1000);
   return refresh();
 }
 document.addEventListener('visibilitychange', watchPage);
+window.addEventListener('message', event => {
+  const message = event.data;
+  if (event.source !== window.parent || message?.magpie !== 1 || message.event !== 'visibility') return;
+  panelVisible = message.data.visible;
+  watchPage();
+});
 watchPage();
 </script></body></html>

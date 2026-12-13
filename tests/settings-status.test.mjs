@@ -4,8 +4,9 @@ import { readFile } from 'node:fs/promises';
 import { runInNewContext } from 'node:vm';
 import { setImmediate as tick } from 'node:timers/promises';
 
-test('the open error tab keeps old rows, marks a disconnected service and resumes live updates', async () => {
-  const html = await readFile(new URL('../ui/settings.html', import.meta.url), 'utf8');
+const html = await readFile(new URL('../ui/settings.html', import.meta.url), 'utf8');
+
+function openPage(fetch, hash = '') {
   const nodes = new Map(), timers = new Map();
   function element() {
     return { children: [], textContent: '', hidden: false, queries: new Map(),
@@ -20,17 +21,29 @@ test('the open error tab keeps old rows, marks a disconnected service and resume
     setAttribute() {}, getAttribute: () => index ? 'errorsPanel' : 'connectionPanel',
   }));
   get('viewTabs').querySelectorAll = () => tabs;
-  const row = { time: 1000, status: 429, attempt: 1, category: 'rate', message: '限流', retryDelayMs: 3000, retrySkipped: true };
-  let online = false, fetches = 0, visibilityChanged;
+  let visibilityChanged, message;
   const state = { settings: { baseURL: 'https://example.invalid/v1', models: [], maxConcurrency: 1 }, scheduler: { active: 1, queued: 0, cooldownUntil: Date.now() + 90000 }, recent: [],
     upstreamHistory: { attempts: 0, errors: [], limit: 100 }, retryPolicy: { maxAttempts: 7, rateDelays: [3000], errorDelays: [750] } };
   const document = { getElementById: get, createElement: element, hidden: false,
     addEventListener(type, handler) { if (type === 'visibilitychange') visibilityChanged = handler; },
   };
-  runInNewContext(html.match(/<script>([\s\S]*?)<\/script>/)[1], { document,
-    URL, location: { href: 'http://127.0.0.1/' }, AbortSignal,
+  const window = { parent: {}, addEventListener(type, handler) { if (type === 'message') message = handler; } };
+  runInNewContext(html.match(/<script>([\s\S]*?)<\/script>/)[1], { document, window,
+    URL, URLSearchParams, location: { href: 'http://127.0.0.1/', hash }, AbortSignal, AbortController,
     setInterval(fn, ms) { timers.set(ms, fn); return ms; }, clearInterval(ms) { timers.delete(ms); },
-    fetch: async () => { fetches++; if (!online) throw new Error('offline'); return { ok: true, json: async () => state }; },
+    fetch,
+  });
+  const show = visible => message({ source: window.parent, data: { magpie: 1, event: 'visibility', data: { visible } } });
+  return { get, state, document, timers, visibilityChanged, show };
+}
+
+test('the open error tab keeps old rows, marks a disconnected service and resumes live updates', async () => {
+  const row = { time: 1000, status: 429, attempt: 1, category: 'rate', message: '限流', retryDelayMs: 3000, retrySkipped: true };
+  let online = false, fetches = 0;
+  const { get, state, document, timers, visibilityChanged } = openPage(async () => {
+    fetches++;
+    if (!online) throw new Error('offline');
+    return { ok: true, json: async () => state };
   });
   await tick();
   assert.match(get('logEmpty').textContent, /读不到/);
@@ -85,4 +98,34 @@ test('the open error tab keeps old rows, marks a disconnected service and resume
   assert.equal(history.children[0], firstRow);
   get('connectionTab').onclick();
   assert.equal(history.children[0].children.at(-1).textContent, '1.5 秒');
+});
+
+test('Magpie sidebar and window visibility both gate polling, and an old response cannot replace fresh data', async () => {
+  const requests = [];
+  const { get, state, document, timers, visibilityChanged, show } = openPage((url, { signal }) => {
+    const { promise, resolve } = Promise.withResolvers();
+    requests.push({ signal, resolve });
+    return promise;
+  }, '#visible=false');
+  assert.equal(requests.length, 0);
+  show(true);
+  assert.equal(requests.length, 1);
+  show(false);
+  assert.equal(timers.size, 0);
+  assert.equal(requests[0].signal.aborted, true);
+  document.hidden = true;
+  visibilityChanged();
+  show(true);
+  assert.equal(requests.length, 1);
+  document.hidden = false;
+  visibilityChanged();
+  show(true);
+  assert.equal(requests.length, 2);
+  requests[1].resolve({ ok: true, json: async () => state });
+  await tick();
+  assert.equal(get('active').textContent, 1);
+  requests[0].resolve({ ok: true, json: async () => ({ ...state, scheduler: { ...state.scheduler, active: 0 } }) });
+  await tick();
+  assert.equal(get('active').textContent, 1);
+  assert.equal(get('connectionWarning').hidden, true);
 });

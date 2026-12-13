@@ -8,9 +8,9 @@ const html = await readFile(new URL('../ui/settings.html', import.meta.url), 'ut
 const themeScript = html.match(/<script id="page-theme">([\s\S]*?)<\/script>/)[1];
 const theme = { dark: true, tokens: { bg: '#1b1b20', accent: '#adb1f8', font: '"Segoe UI", sans-serif' } };
 
-async function launch(service) {
+async function launch(service, visible = true) {
   let destination;
-  const magpie = { ready: Promise.resolve(theme), theme, service, options: { async get() {
+  const magpie = { ready: Promise.resolve(theme), theme, service, visible, options: { async get() {
     assert.equal(service, undefined, 'the web service URL already includes the configured port');
     return { settingsPort: 43123 };
   } } };
@@ -18,6 +18,11 @@ async function launch(service) {
   await runInNewContext(launcher, { location, magpie, window: { magpie }, URL, URLSearchParams });
   return destination;
 }
+
+test('a sidebar already hidden during startup stays paused after the service redirect', async () => {
+  const target = await launch(undefined, false);
+  assert.equal(new URLSearchParams(target.hash.slice(1)).get('visible'), 'false');
+});
 
 function openPage(hash) {
   const style = { setProperty(key, value) { this[key] = value; } };

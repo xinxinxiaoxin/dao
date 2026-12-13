@@ -163,6 +163,35 @@ test('a local slot release admits the queued request without an extra polling re
   assert.equal(count, 2, 'only enqueue and admission should need the shared state');
 });
 
+test('a wake-up with no free slot after lowering the limit does not rewrite the queue', async t => {
+  const { settings, scheduler } = await fixture(t, 2);
+  const waiter = new Scheduler(settings);
+  const signal = new AbortController().signal;
+  const deadline = Date.now() + 3000;
+  const releaseFirst = await scheduler.acquire(signal, deadline);
+  const releaseSecond = await scheduler.acquire(signal, deadline);
+  await settings.save({ ...(await settings.read()), maxConcurrency: 1 });
+  const checked = Promise.withResolvers();
+  const transaction = waiter.fileTransaction.bind(waiter);
+  const marker = new Date(1000000000000);
+  let enqueued = false;
+  t.mock.method(waiter, 'fileTransaction', async (...args) => {
+    if (enqueued) await utimes(waiter.file, marker, marker);
+    const granted = await transaction(...args);
+    if (enqueued) checked.resolve((await stat(waiter.file)).mtimeMs);
+    enqueued = true;
+    return granted;
+  });
+  const pending = waiter.acquire(signal, deadline);
+  await releaseFirst();
+  const modified = await checked.promise;
+  assert.equal((await scheduler.snapshot()).queued, 1);
+  await releaseSecond();
+  const releaseNext = await pending;
+  await releaseNext();
+  assert.equal(modified, marker.getTime());
+});
+
 test('a slot released during a poll is not missed when the read returns an older state', async t => {
   const { settings, scheduler } = await fixture(t, 1);
   const waiter = new Scheduler(settings);
