@@ -4,7 +4,9 @@ dao runs inside Magpie as a provider plugin. Codex sends a request to Magpie, th
 
 ## One response, one delivery
 
-dao buffers the entire upstream response before delivery. Recovery can discard an unsuccessful response before Codex sees text or tool calls. A successful tool call is delivered once; Codex executes it and sends its result in a new request with its own budget. Assistant `phase`, tool names, call IDs, arguments, outputs, reasoning data and Fast selection are preserved.
+Stable mode (default) buffers the entire upstream response. Streaming mode sends answer text incrementally for successful SSE replies to streaming Responses requests. Both modes buffer tool batches, progress-only replies and unrecognized event sequences for validation. Recovery can discard unsuccessful attempts up to the first delivery. Once a text delta has been sent, a missing completion or incomplete tool batch results in a visible failure without replay. Explicit terminal errors and `response.incomplete` keep their meaning. The retry limits below apply before delivery.
+
+A successful tool call is delivered once. Codex executes it and sends its result in a new request with its own budget. Assistant `phase`, tool names, call IDs, arguments, outputs, reasoning data and Fast selection are preserved.
 
 A completed Responses result must contain something the client can use: an answer, refusal, or tool/output item. For SSE, that output must be delivered in `response.output_item.done` before the terminal event; a tool present only in `response.completed.response.output` is insufficient for Codex. This check also applies when the aggregate `output` field is omitted or null. Non-streaming JSON is checked through its output array. Empty completed output, reasoning-only output, or only `phase: "commentary"` without a tool call is retried before delivery. A valid `final_answer`, an unphased text answer, an explicit refusal, or `response.incomplete` keeps its upstream meaning. dao does not guess from the wording whether a valid final answer has finished the user's task.
 
@@ -12,7 +14,7 @@ Restoring a Codex request retains its original `reasoning.context` and `reasonin
 
 The end-of-stream marker `[DONE]` does not replace a Responses completion. A service failure event, an invalid JSON body or a chat response without usable output can be retried before delivery. Numeric error codes embedded in a response use the same retry rules as HTTP status codes. A redirect is returned without following it; an explicit incomplete answer is forwarded without replay. Neither counts as a recovery in the error history. Compact and input-token responses are JSON operations, not chat answers.
 
-If a terminal error follows text or tool events, only the error is forwarded. The response ID and error details remain available, but a host callback cannot replay a tool from that failed attempt. Overlapping callbacks for one request also receive a successful tool batch only once. Explicit incomplete responses keep their valid events without retransmitting malformed data. A redirect with an HTML body remains a redirect; an HTML 429 still uses the rate-limit schedule.
+When a terminal error arrives, dao discards any buffered text and tool events and forwards the error. Text that was already displayed stays visible. The response ID and error details remain available, but a host callback cannot replay a tool from that failed attempt. Overlapping callbacks for one request also receive a successful tool batch only once. Explicit incomplete responses keep their valid events without retransmitting malformed data. A redirect with an HTML body remains a redirect. An HTML 429 still uses the rate-limit schedule.
 
 ## Limits and delays
 

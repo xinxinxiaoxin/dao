@@ -1,5 +1,13 @@
 # Responses delivery at the Magpie boundary
 
+Check **dao → 连接与状态 → 回复方式** first. Stable mode and tool batches wait for validation. Streaming mode forwards answer text as it arrives. A `qiandao_stream_failed` after text means dao could no longer retry without replaying visible output. Check the recorded terminal event, item types and error code. The historical cases below involved missing usable items or a translation mismatch. They do not establish that a network connection dropped.
+
+## V2 subagent handoff: `400 sealed subagent task`
+
+The parent created subagents successfully, but its tool calls sealed the task message. On Magpie 0.1.4834 the child requests then received `400 sealed subagent task` from Magpie before dao's provider was called. No corresponding upstream attempt is expected in dao's scheduler records. This is neither an upstream 429 nor a concurrency problem; retries and a different Base URL cannot make the message readable.
+
+Check the loaded plugin version, the parent's collaboration call, and what the child actually receives. The [current request path](design.md#子代理交接) changes how the three handoff tools are offered to the parent model, not how the child reads old messages. Recreate the failed child task rather than resending its sealed payload. See the [desktop acceptance record](validation.md) for the verified parent-to-child-to-parent result.
+
 ## Client tool discovery, 15:22–15:23 (UTC+8)
 
 On November 26, dao rc.8 and Magpie's usage log recorded the same response IDs for both stops. At 15:22:30 dao received reasoning, a commentary message and `tool_search_call`; Codex recorded reasoning and a final message, with no search. At 15:23:04 dao received only `tool_search_call`; Codex recorded no output item. Both requests succeeded on their first upstream attempt with HTTP 200. Neither produced a search result in the next request.

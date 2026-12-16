@@ -1,6 +1,6 @@
 {
   "name": "dao",
-  "version": "0.1.0-rc.16",
+  "version": "0.1.0-rc.17",
   "private": true,
   "type": "module",
   "main": "./provider.mjs",
@@ -14,6 +14,8 @@
   "scripts": {"test": "node --test tests/*.test.mjs", "test:host": "node tests/magpie-host.mjs", "test:parity": "node tests/parity.mjs"},
   "magpie": {
     "name": "dao",
+    "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiIgd2lkdGg9IjMyIiBoZWlnaHQ9IjMyIj4KICA8dGl0bGU+5Y2D5YiAPC90aXRsZT4KICA8cGF0aCBmaWxsPSJjdXJyZW50Q29sb3IiIGQ9Ik0yNiAxLjUgMjQuNSA2IDE2IDcuNlYxMkgzMEwyOC4yIDI1UTI3LjYgMzAgMjMuMiAzMEgxOEwxNS41IDI2SDIyLjZRMjQgMjYgMjQuMyAyNC4zTDI1LjUgMTZIMTUuOEMxNSAyMy43IDEwLjUgMjguMiAxLjUgMzAgNy43IDI1LjMgMTAuOSAyMS41IDExLjQgMTZIMUwzLjQgMTJIMTEuN0wxMS44IDguNCA0IDEwIDYuMyA1LjdaIi8+Cjwvc3ZnPgo=",
+    "panels": [{"slot": "provider", "file": "ui/provider-icon.html", "title": "Icon", "titles": {"zh": "图标", "zh-TW": "圖示"}}],
     "summary": {"zh": "千刀请求的共享并发、温和重试与 Fast；地址和并发可在插件页面修改。", "en": "QianDao provider with shared concurrency, bounded retries and Priority support."},
     "middleware": "./qiandao.middleware.mjs",
     "page": {"title": "dao", "file": "ui/launch.html", "icon": "ui/icon.svg", "service": {"port": 38418, "option": "settingsPort"}},

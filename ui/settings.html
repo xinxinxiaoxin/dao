@@ -85,6 +85,11 @@ input::placeholder, textarea::placeholder { color: var(--muted) }
 input[type=url], textarea { font: 13px/1.5 var(--number) }
 input[type=url] { width: 58% }
 input[type=number] { width: 76px; text-align: center }
+.mode { display: flex; flex: none; gap: 2px; padding: 3px; border-radius: 8px; background: var(--pill) }
+.mode label { position: relative; border-radius: 5px; padding: 4px 10px; color: var(--muted); cursor: pointer }
+.mode input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: inherit }
+.mode label:has(:checked) { font-weight: 600; color: var(--fg); background: light-dark(var(--surface), color-mix(in srgb, var(--fg) 12%, var(--pill))) }
+.mode label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px }
 textarea { display: block; width: 100%; resize: vertical; min-height: 64px }
 summary { cursor: pointer; gap: 6px; list-style: none; border-radius: 6px }
 summary::-webkit-details-marker { display: none }
@@ -153,7 +158,8 @@ tbody tr:hover { background: var(--inset) }
   .overview { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 6px 12px; padding-block: 12px }
   .metric { align-self: start; gap: 2px 6px }
   .metric small { font-size: 11px }
-  .field:first-child { align-items: stretch; flex-direction: column; gap: 6px }
+  .field:first-child, .mode-field { align-items: stretch; flex-direction: column; gap: 6px }
+  .mode label { flex: 1; text-align: center }
   input[type=url], .filters { width: 100% }
   .log-controls { gap: 4px; padding-block: 8px }
   .filters button { padding-inline: 5px }
@@ -197,6 +203,13 @@ tbody tr:hover { background: var(--inset) }
         <div><label for="maxConcurrency">总并发上限</label><p class="hint" id="limitHint">所有对话和账号共用，调低不会中断已有请求</p></div>
         <input id="maxConcurrency" type="number" min="1" step="1" required aria-describedby="limitHint">
       </div>
+      <div class="field mode-field">
+        <div><span id="modeLabel">回复方式</span><p class="hint" id="modeHint">稳定模式收齐后显示。流模式逐段显示正文，工具调用仍会整批核对。</p></div>
+        <div class="mode" role="radiogroup" aria-labelledby="modeLabel" aria-describedby="modeHint">
+          <label><input type="radio" name="deliveryMode" id="stableMode" value="stable" checked>稳定模式</label>
+          <label><input type="radio" name="deliveryMode" id="streamMode" value="stream">流模式</label>
+        </div>
+      </div>
       <details class="model-field"><summary>手填模型 <small id="modelCount">选填</small><svg class="icon" aria-hidden="true"><use href="#chevron-right"/></svg></summary>
         <div class="detail-body"><textarea id="models" rows="2" spellcheck="false" placeholder="每行一个模型名称" aria-label="补充模型名称" aria-describedby="modelsHint"></textarea><p class="hint" id="modelsHint">手填的模型会保留在候选列表里。要更新可用模型，请在 dao 供应商里点「获取模型」后勾选。</p></div>
       </details>
@@ -206,7 +219,7 @@ tbody tr:hover { background: var(--inset) }
     </fieldset>
     <details class="help"><summary><svg class="icon" aria-hidden="true"><use href="#chevron-right"/></svg>在哪里设置 API Key 和模型速度？</summary><div class="hint detail-body">
       <p>在 dao 供应商里填写 API Key，在账号用量里查看余额。千刀关闭期间会保留上次的模型列表，查不到余额时显示的旧数据仅供参考。</p>
-      <p>在 dao 供应商的「模型设置」里选择默认速度，先点「完成」，再回到供应商编辑页点「保存」。网关会收齐一轮回答再交付。</p>
+      <p>在 dao 供应商的「模型设置」里选择默认速度，先点「完成」，再回到供应商编辑页点「保存」。这里的回复方式只影响显示时机，和模型速度分开设置。</p>
     </div></details>
   </section>
   <section aria-labelledby="historyTitle">
@@ -380,6 +393,7 @@ async function refresh() {
     if (controller.signal.aborted) return;
     if (!loaded) {
       $('baseURL').value = data.settings.baseURL; $('maxConcurrency').value = data.settings.maxConcurrency;
+      $(data.settings.deliveryMode === 'stream' ? 'streamMode' : 'stableMode').checked = true;
       $('models').value = data.settings.models.join('\n'); $('settings').disabled = false;
       loaded = true;
     }
@@ -415,7 +429,8 @@ async function saveSettings() {
   }
   $('settings').disabled = true; notice.className = ''; notice.textContent = '正在保存…';
   try {
-    const data = await api('api/settings', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ baseURL: $('baseURL').value, maxConcurrency: Number($('maxConcurrency').value), models: $('models').value }) });
+    const deliveryMode = $('streamMode').checked ? 'stream' : 'stable';
+    const data = await api('api/settings', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ baseURL: $('baseURL').value, maxConcurrency: Number($('maxConcurrency').value), models: $('models').value, deliveryMode }) });
     $('baseURL').value = data.settings.baseURL; $('models').value = data.settings.models.join('\n');
     notice.className = 'good'; notice.textContent = '已保存，设置已生效。';
     cancelRefresh(); refresh();

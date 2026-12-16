@@ -46,6 +46,34 @@ test('manual IDs and cached candidates keep per-model speed controls when the up
   assert.deepEqual(models['gpt-6.1-terra'].serviceTiers, ['priority']);
 });
 
+test('the native model sheet offers Persistent for Astra from 6.3 on, including manual and dated IDs', async t => {
+  const { hooks, settings } = await setup(t, async () => Response.json({ data: [{ id: 'gpt-6.3-astra' }] }));
+  await settings.save({ ...(await settings.read()), models: ['openai/gpt-6.3-astra-2026-12-10', 'gpt-6.4-astra', 'gpt-7-astra', 'gpt-6.2-astra', 'gpt-6.3-sol', 'gpt-6.3-astra-mini'] });
+  const alias = { api: { id: 'gpt-6.3-astra' }, variants: { high: { effort: 'high' }, max: {} } };
+  const models = await hooks.provider.models({ models: { alias } }, { auth });
+  for (const id of ['gpt-6.3-astra', 'openai/gpt-6.3-astra-2026-12-10', 'gpt-6.4-astra', 'gpt-7-astra']) {
+    assert.deepEqual(Object.keys(models[id].variants), ['low', 'medium', 'high', 'xhigh', 'max', 'persistent'], id);
+  }
+  assert.deepEqual(models.alias.variants, { high: { effort: 'high' }, max: {}, persistent: {} });
+  assert.equal(alias.variants.persistent, undefined);
+  for (const id of ['gpt-6.2-astra', 'gpt-6.3-sol', 'gpt-6.3-astra-mini']) assert.equal(models[id].variants?.persistent, undefined);
+});
+
+test('model discovery keeps the advertised effort and speed IDs across a closed-site restart', async t => {
+  const { directory } = await setup(t);
+  const input = { directory, magpie: { account: () => 'qiandao-gateway' } };
+  const row = { id: 'future-model', supported_reasoning_levels: [{ effort: 'low' }, { effort: 'high' }], service_tiers: [{ id: 'ultrafast' }], note: 'do not cache this field' };
+  const start = metadataFetch => createProvider({ noPage: true, metadataFetch })(input);
+  const first = await start(async () => Response.json({ data: [row] }));
+  const reopened = await start(async () => new Response(null, { status: 503 }));
+  for (const hooks of [first, reopened]) {
+    const models = await hooks.provider.models({ models: {} }, { auth });
+    assert.deepEqual(models['future-model'].variants, { low: {}, high: {} });
+    assert.deepEqual(models['future-model'].serviceTiers, ['priority', 'ultrafast']);
+  }
+  assert.doesNotMatch(await readFile(join(directory, 'qiandao-gateway/models-qiandao-gateway.json'), 'utf8'), /do not cache/);
+});
+
 test('refresh replaces remote candidates and a closure keeps the last successful list', async t => {
   let mode = 'old', calls = 0;
   const { hooks, directory } = await setup(t, async () => {

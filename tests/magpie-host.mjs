@@ -26,6 +26,7 @@ let remoteModels = ['gpt-6-astra', 'remote-old'], metadataClosed = false;
 let mode = 'pass', recover = 0, disconnected = false, active = 0, peak = 0;
 let emptyTurnSent = false;
 let longRetrySent = false;
+let finishAnswer;
 let firstFailure;
 let wireOutput = [];
 let matchWireTools = false;
@@ -64,6 +65,12 @@ function reply(res, body, model) {
   if (body.stream) {
     const values = [{ type: 'response.created', response: { ...response, status: 'in_progress', output: [] } }, { type: 'response.output_item.added', output_index: 0, item: { ...item, content: [] } }, { type: 'response.content_part.added', output_index: 0, content_index: 0, part: { type: 'output_text', text: '' } }, { type: 'response.output_text.delta', output_index: 0, content_index: 0, delta: 'qiandao fixture OK' }, { type: 'response.output_item.done', output_index: 0, item }, { type: 'response.completed', response }];
     res.writeHead(200, { 'content-type': 'text/event-stream' });
+    if (mode === 'stream-check') {
+      const encode = events => events.map(value => 'event: ' + value.type + '\ndata: ' + JSON.stringify(value) + '\n\n').join('');
+      const delta = values[3];
+      finishAnswer = complete => res.end(complete ? encode([{ ...delta, delta: ' OK' }, ...values.slice(4)]) : '');
+      return res.write(encode([...values.slice(0, 3), { ...delta, delta: 'qiandao fixture' }]));
+    }
     return res.end(values.map(value => `event: ${value.type}\ndata: ${JSON.stringify(value)}\n\n`).join(''));
   }
   res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(response));
@@ -197,7 +204,8 @@ try {
     ...(originalPort ? [{ id: 'baseline', name: 'Original gateway', key: 'fixture-only', responses: `http://127.0.0.1:${originalPort}/v1`, models: ['gpt-6-astra'], passErrors: true }] : []),
   ] });
   await json(path.join(config, 'qiandao-gateway/manual-models.json'), ['future-model']);
-  await json(path.join(config, 'qiandao-gateway/settings.json'), { baseURL: `http://127.0.0.1:${upstreamPort}/v1`, maxConcurrency: 2, models: ['gpt-6-astra', 'removable-model'] });
+  const deliveryMode = process.env.QIANDAO_STREAM === '1' ? 'stream' : 'stable';
+  await json(path.join(config, 'qiandao-gateway/settings.json'), { baseURL: `http://127.0.0.1:${upstreamPort}/v1`, maxConcurrency: 2, models: ['gpt-6-astra', 'removable-model'], deliveryMode });
   const catalogDir = path.join(env.XDG_CACHE_HOME, 'magpie'); await mkdir(catalogDir, { recursive: true });
   await json(path.join(catalogDir, 'models.json'), { openai: { id: 'openai', models: { 'gpt-6-astra': { id: 'gpt-6-astra', reasoning: true, reasoning_options: [{ type: 'effort', values: ['low', 'medium', 'high', 'xhigh', 'max'] }] } } } });
   await cli('plugin', 'add', fixture);
@@ -218,7 +226,17 @@ try {
   }
   const login = await fetch(`${web}/?k=${env.MAGPIE_WEB_KEY}`, { redirect: 'manual' });
   cookie = login.headers.getSetCookie()[0]?.split(';')[0]; assert.ok(cookie);
-  assert.equal((await webAPI('plugin-signin', { provider: 'qiandao-gateway', method: 0, key: 'fixture-only' })).state, 'done');
+  let signIn;
+  for (let attempt = 0; attempt < 25; attempt++) {
+    try {
+      signIn = await webAPI('plugin-signin', { provider: 'qiandao-gateway', method: 0, key: 'fixture-only' });
+      break;
+    } catch (error) {
+      if (attempt === 24 || !error.message.includes('the plugin has no such way to sign in')) throw error;
+      await delay(150);
+    }
+  }
+  assert.equal(signIn?.state, 'done');
   listed = JSON.parse(await cli('plugin', '--json'));
   const models = listed.providers.find(x => x.id === 'qiandao-gateway').models;
   for (const id of ['gpt-6-astra', 'future-model']) assert.ok(models.find(x => x.id === id)?.serviceTiers?.includes('priority'), JSON.stringify(models));
@@ -282,6 +300,27 @@ try {
   console.log('PASS: native model refresh updates candidates without selecting them; closure keeps models and login, balance is unavailable rather than zero');
   const post = (body = {}, signal = AbortSignal.timeout(20000)) => fetch(`http://${addr}/v1/responses`, { method: 'POST', headers: { 'content-type': 'application/json', 'user-agent': 'codex_cli_rs/fixture', originator: 'codex_cli_rs', 'session-id': 'fixture-session', 'thread-id': 'fixture-thread' }, body: JSON.stringify({ model: 'qiandao-gateway/gpt-6-astra', input: 'fixture', stream: false, ...body }), signal });
   const providerModel = async id => (await webAPI('providers')).providers.find(provider => provider.id === 'qiandao-gateway').models.find(model => model.id === id);
+  {
+    const picked = (await savedProvider()).models;
+    remoteModels.push('gpt-6.3-astra');
+    await webAPI('provider/models', { id: 'qiandao-gateway' });
+    const persistentModel = await providerModel('gpt-6.3-astra');
+    assert.ok(persistentModel.efforts.includes('persistent'));
+    assert.equal(persistentModel.on, false, 'Discovering the model must leave it unselected');
+    await webAPI('provider/save', { id: 'qiandao-gateway', models: [...picked, 'gpt-6.3-astra'], modelPrefs: { 'gpt-6.3-astra': { tier: 'priority' } } });
+    const codexModels = await (await fetch(`http://${addr}/v1/codex/models?client_version=0.177.4`)).json();
+    const model = codexModels.models.find(row => row.slug === 'qiandao-gateway/gpt-6.3-astra');
+    assert.ok(model?.supported_reasoning_levels.some(level => level.effort === 'persistent'));
+    assert.ok(model.model_messages?.persistent_turn_budget);
+    const response = await post({ model: model.slug, stream: true, reasoning: { effort: 'persistent', summary: 'auto', context: 'all_turns' } });
+    const reply = await response.text();
+    assert.equal(response.status, 200, reply);
+    assert.equal(captures.at(-1).body.reasoning.effort, 'disabled');
+    assert.equal(captures.at(-1).body.reasoning.context, 'all_turns');
+    assert.equal(captures.at(-1).body.service_tier, 'priority');
+    console.log('PASS: Magpie 6.3 Astra offers Persistent; dao preserves Fast and sends Responses effort=disabled upstream');
+    await webAPI('provider/save', { id: 'qiandao-gateway', models: picked });
+  }
   const targetModel = 'gpt-6-astra';
   const speedControls = await providerModel(targetModel);
   assert.ok(speedControls.canFast && speedControls.canUltra, 'The native Model settings sheet must offer both Fast and Ultrafast on Astra');
@@ -347,7 +386,9 @@ try {
   if (process.env.QIANDAO_CODEX_SEARCH === '1') {
     const codexHome = path.join(directory, 'search-home'); await mkdir(codexHome);
     const mcp = fileURLToPath(new URL('./tool-search-mcp.mjs', import.meta.url));
-    await json(path.join(codexHome, 'models.json'), { models: [codexModel] });
+    const searchModel = { ...codexModel };
+    delete searchModel.tool_mode;
+    await json(path.join(codexHome, 'models.json'), { models: [searchModel] });
     await writeFile(path.join(codexHome, 'config.toml'), `model = "qiandao-gateway/gpt-6-astra"\nmodel_provider = "fixture"\nmodel_catalog_json = "models.json"\nweb_search = "live"\napproval_policy = "never"\nsandbox_mode = "read-only"\n[model_providers.fixture]\nname = "dao fixture"\nbase_url = "http://${addr}/v1"\nwire_api = "responses"\n[mcp_servers.fixture]\ncommand = ${JSON.stringify(process.execPath)}\nargs = [${JSON.stringify(mcp)}]\nrequired = true\n[mcp_servers.fixture.tools.fixture_lookup]\napproval_mode = "approve"\n`);
     mode = 'tool-search'; const before = captures.length;
     const output = await new Promise((resolve, reject) => {
@@ -478,6 +519,43 @@ try {
     assert.equal(res.status, 200, await res.text());
   };
   const pidBefore = (await (await fetch(`${page}/_health`)).json()).pid;
+  assert.equal((await pageState()).settings.deliveryMode, deliveryMode);
+  for (const complete of [true, false]) {
+    await save({ deliveryMode: 'stream' });
+    mode = 'stream-check';
+    const beforeStream = captures.length;
+    const response = await post({ stream: true }, AbortSignal.timeout(6000));
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let output = '';
+    while (!output.includes('qiandao fixture')) {
+      const chunk = await reader.read();
+      assert.ok(!chunk.done, 'Stream ended before the first text delta');
+      output += decoder.decode(chunk.value, { stream: true });
+    }
+    assert.match(output, /response.output_text.delta/);
+    assert.doesNotMatch(output, /response.completed/);
+    assert.equal((await pageState()).scheduler.active, 1);
+    await save({ deliveryMode: 'stable' });
+    finishAnswer(complete);
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      output += decoder.decode(chunk.value, { stream: true });
+    }
+    if (complete) {
+      assert.match(output, /response.completed/);
+      assert.match(output, /qiandao fixture OK/);
+    } else {
+      assert.match(output, /response.failed/);
+      assert.doesNotMatch(output, /response.completed/);
+    }
+    assert.equal(captures.length - beforeStream, 1);
+    assert.equal((await pageState()).scheduler.active, 0);
+  }
+  mode = 'pass';
+  console.log('PASS: Magpie delivers text before the mock sends its tail, then a completion or explicit failure without replay');
+  await save({ deliveryMode });
   await save({ baseURL: `http://127.0.0.1:${upstreamPort}/changed/v1`, maxConcurrency: 1, models: ['gpt-6-astra'] });
   const refreshed = await webAPI('provider/models', { id: 'qiandao-gateway' });
   assert.ok(!JSON.stringify(refreshed.provider).includes('removable-model'), 'Deleted settings model reappeared after refreshing');
