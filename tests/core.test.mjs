@@ -147,6 +147,25 @@ test('并发池跨实例共用，调低不杀已有请求且取消退出队列',
   assert.equal((await scheduler.snapshot()).active, 0);
 });
 
+test('a cancelled admission leaves its peers in FIFO order and concurrent releases keep both records', async t => {
+  const { scheduler } = await fixture(t, 2);
+  const deadline = Date.now() + 3000;
+  const signal = new AbortController().signal;
+  const stop = new AbortController();
+  const first = scheduler.acquire(signal, deadline);
+  const cancelled = scheduler.acquire(stop.signal, deadline);
+  const second = scheduler.acquire(signal, deadline);
+  stop.abort();
+  await assert.rejects(cancelled, { name: 'AbortError' });
+  const releases = await Promise.all([first, second]);
+  assert.equal((await scheduler.snapshot()).active, 2);
+  await Promise.all(releases.map((release, index) => release({ requestId: String(index) })));
+  const state = await scheduler.snapshot();
+  assert.equal(state.active + state.queued, 0);
+  assert.equal(state.attempts, 2);
+  assert.deepEqual(state.recentAttempts.map(row => row.requestId), ['1', '0']);
+});
+
 test('a local slot release admits the queued request without an extra polling read', async t => {
   const { settings, scheduler } = await fixture(t, 1);
   const waiter = new Scheduler(settings);

@@ -254,7 +254,7 @@ const formatSeconds = ms => seconds.format(ms / 1000);
 const pageSize = 20;
 const filters = $('errorFilters').querySelectorAll('button');
 const tabs = Array.from($('viewTabs').querySelectorAll('button'));
-let loaded = false, connected = false, cooldownUntil = 0;
+let loaded = false, connected = false, cooldownUntil = 0, revision;
 let panelVisible = new URLSearchParams(location.hash.slice(1)).get('visible') !== 'false';
 let currentRefresh;
 let lastRecent, lastUpstreamHistory, report, selectedCategory = 'all', errorPage = 0;
@@ -376,6 +376,7 @@ function changeErrorPage() {
 }
 async function api(path, options = {}) {
   const response = await fetch(new URL(path, location.href), { ...options, headers: { 'x-qiandao-page': token, ...options.headers } });
+  if (response.status === 204) return null;
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || '请求失败');
   return data;
@@ -389,8 +390,10 @@ async function refresh() {
   const controller = new AbortController();
   currentRefresh = controller;
   try {
-    const data = await api('api/state', { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]) });
-    if (controller.signal.aborted) return;
+    const path = connected && revision ? 'api/state?since=' + revision : 'api/state';
+    const data = await api(path, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]) });
+    if (controller.signal.aborted || !data) return;
+    revision = data.revision;
     if (!loaded) {
       $('baseURL').value = data.settings.baseURL; $('maxConcurrency').value = data.settings.maxConcurrency;
       $(data.settings.deliveryMode === 'stream' ? 'streamMode' : 'stableMode').checked = true;

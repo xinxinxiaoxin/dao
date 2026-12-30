@@ -16,7 +16,18 @@ test('an open settings page can save after its plugin service restarts', async t
   const port = server.address().port, url = `http://127.0.0.1:${port}`;
   const html = await (await fetch(url)).text();
   const token = html.match(/const token='([^']+)'/)[1];
+  const status = revision => fetch(url + '/api/state?since=' + revision, { headers: { 'x-qiandao-page': token } });
+  const idle = await (await status('')).json();
+  assert.ok(idle.revision);
+  assert.equal((await status(idle.revision)).status, 204);
+  const other = await createRuntime(directory);
+  const release = await other.scheduler.acquire(new AbortController().signal, Date.now() + 3000);
+  const busy = await (await status(idle.revision)).json();
+  assert.equal(busy.scheduler.active, 1);
+  assert.equal(busy.revision, undefined);
+  await release();
   await close(); server = await startPage(await createRuntime(directory), port);
+  assert.equal((await status(idle.revision)).status, 200);
   const result = await fetch(`${url}/api/settings`, { method: 'PUT', headers: { 'content-type': 'application/json', 'x-qiandao-page': token }, body: JSON.stringify({ baseURL: 'https://example.invalid', models: [], maxConcurrency: 3 }) });
   assert.equal(result.status, 200, await result.text());
   assert.equal((await runtime.settings.read()).baseURL, 'https://example.invalid/v1');
